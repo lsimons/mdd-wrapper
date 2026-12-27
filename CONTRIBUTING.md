@@ -23,7 +23,7 @@ without forking it. Two rules follow from that.
 
 ```bash
 mise install          # python + uv
-mise run install      # uv sync --all-groups
+mise run install      # uv sync --all-groups --locked
 mise run ci           # the full gate
 ```
 

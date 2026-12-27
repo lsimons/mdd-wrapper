@@ -31,6 +31,9 @@ searching here for code that is in the dependency. `pyproject.toml`
 resolves `mdd` from a sibling checkout at `../mdd`, so a change spanning
 both layers is: edit `../mdd`, `mise run install`, run the gate here.
 
+`mise run install` fails when `uv.lock` no longer matches the dependencies
+of `../mdd`. Run `uv lock` and commit the result with your change.
+
 ## Staying in lockstep
 
 The value of this repo is that it does not drift. When the core changes
@@ -52,7 +55,7 @@ Tasks (`mise tasks`):
 
 | Task | What it does |
 | --- | --- |
-| `install` | `uv sync --all-groups` |
+| `install` | `uv sync --all-groups --locked` |
 | `lint` | `ruff check` + `ruff format --check` |
 | `format` | `ruff format` + `ruff check --fix` |
 | `typecheck` | `basedpyright` strict |
