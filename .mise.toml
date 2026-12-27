@@ -23,7 +23,9 @@ run = "uv sync --all-groups --locked"
 
 [tasks.lock]
 description = "Bring uv.lock in line with the dependencies, leaving out releases younger than 7 days"
-# Locked versions stay where they still fit. uv records the cutoff in the
+# Locked versions stay where they still fit, but one younger than 7 days
+# moves back to an older release. Check the diff for that: it can undo a
+# recent security fix. uv records the cutoff in the
 # lock, and `install` would then fail for not passing the same one, so the
 # second `uv lock` drops it (as in weekly-lock-update.yml).
 run = ['uv lock --exclude-newer "7 days"', "uv lock"]
