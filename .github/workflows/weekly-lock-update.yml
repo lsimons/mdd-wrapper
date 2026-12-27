@@ -1,0 +1,171 @@
+name: Weekly lock update
+
+# Keeps uv.lock current, including security fixes in transitive packages.
+# Dependabot cannot do it: `mdd` is a path source (`../mdd`), Dependabot only
+# checks out this repository, and its uv updates fail with
+# `path_dependencies_not_reachable`.
+#
+# This opens (or refreshes) one pull request and never merges it. GitHub holds
+# the CI runs of a pull request opened with GITHUB_TOKEN until someone with
+# write access selects "Approve workflows to run" on it.
+#
+# Needs the repository setting "Allow GitHub Actions to create and approve
+# pull requests" (Settings > Actions > General).
+
+on:
+  schedule:
+    - cron: "41 3 * * 1" # Mondays, 03:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-lock-update
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # adds `-o pipefail`
+
+jobs:
+  # Resolving builds mdd's metadata, which runs build dependencies from PyPI.
+  # Keep that away from the write token: only the lock file and its change
+  # list cross over to the next job.
+  lock:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.lock.outputs.changed }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Checkout mdd
+        # Same as ci.yml: [tool.uv.sources] points `mdd` at a sibling checkout.
+        run: git clone --depth 1 https://github.com/schubergphilis/mdd.git ../mdd
+
+      - name: Set up mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install: true
+          cache: true
+
+      - name: Update the lock
+        id: lock
+        # The cutoff is the 7-day release cooldown that .mise.toml and
+        # dependabot.yml also use. The core sets `exclude-newer` for itself,
+        # but uv does not read that setting from a dependency.
+        #
+        # uv records the cutoff in the lock and re-resolves when a later
+        # command does not pass the same one, so the second `uv lock` drops
+        # it. That one runs without --upgrade and keeps the locked versions.
+        run: |
+          cutoff=$(date -u -d "7 days ago" +%Y-%m-%dT%H:%M:%SZ)
+          uv lock --upgrade --exclude-newer "$cutoff" 2>&1 | tee uv-lock.log
+          uv lock
+          mkdir out
+          cp uv.lock out/uv.lock
+          grep -E '^(Added|Removed|Updated) ' uv-lock.log > out/changes.txt || true
+          if git diff --quiet -- uv.lock; then
+            echo "::notice::uv.lock is already up to date"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Hand over the lock
+        if: steps.lock.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uv-lock
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  pull-request:
+    needs: lock
+    if: needs.lock.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the update branch
+      pull-requests: write # open or edit the pull request
+    env:
+      BASE: ${{ github.event.repository.default_branch }}
+      BRANCH: build/weekly-lock-update
+      BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      TITLE: "build(deps): weekly uv.lock update"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Fetch the lock
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: uv-lock
+          path: ${{ runner.temp }}/uv-lock
+
+      - name: Push the update branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/uv-lock/uv.lock" uv.lock
+          git config user.name "github-actions[bot]"
+          git config user.email "$BOT_EMAIL"
+          git switch -c "$BRANCH"
+          git add uv.lock
+          git commit -m "$TITLE"
+
+          # The branch is replaced on every run, but not when somebody else
+          # has committed to it.
+          tip=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          if [ -n "$tip" ]; then
+            git fetch --depth 1 origin "$tip"
+            if [ "$(git log -1 --format=%ce "$tip")" != "$BOT_EMAIL" ]; then
+              echo "::error::$BRANCH has commits from someone else; merge or delete it, then run this again"
+              exit 1
+            fi
+          fi
+
+          # The helper reads the token from the environment at push time, so
+          # it is never on a command line or in .git/config.
+          # shellcheck disable=SC2016
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+            push --force-with-lease="refs/heads/$BRANCH:$tip" origin "$BRANCH"
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "Refreshes \`uv.lock\` with \`uv lock --upgrade\`, leaving out releases younger than 7 days."
+            echo
+            echo "**Not tested yet.** The workflow only resolved versions. GitHub holds CI for this"
+            echo "pull request until someone with write access selects **Approve workflows to run**."
+            echo "Wait for a green run before merging; nothing merges this automatically."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/uv-lock/changes.txt"
+            echo '```'
+            echo
+            echo "Generated by $RUN_URL"
+          } > "$body"
+
+          number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --body-file "$body"
+          elif ! gh pr create --head "$BRANCH" --base "$BASE" --title "$TITLE" --body-file "$body"; then
+            echo "::error::Could not open the pull request. Check that Settings > Actions > General allows GitHub Actions to create pull requests. $BRANCH is pushed, so you can also open it by hand."
+            exit 1
+          fi

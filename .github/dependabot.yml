@@ -4,13 +4,13 @@ updates:
   # uv.lock in step with a bump. It cannot run here: `mdd` is a path source
   # (`../mdd`, which CI clones) and Dependabot only checks out this
   # repository, so the uv updater fails the whole job with
-  # `path_dependencies_not_reachable`. Measured 2026-07-30 against the same
-  # topology in the private SBP wrapper; the core itself switched to `uv`
-  # successfully because it has no path dependency.
+  # `path_dependencies_not_reachable`.
   #
-  # Consequence: a merged bump PR rewrites the pyproject constraint and
-  # leaves uv.lock behind. Follow it with `uv lock` so the committed closure
-  # matches.
+  # Two consequences, both covered by .github/workflows/weekly-lock-update.yml:
+  # - a merged bump PR rewrites the pyproject constraint and leaves uv.lock
+  #   behind. Follow it with `uv lock`, or let the weekly update catch up.
+  # - Dependabot's security updates for packages in uv.lock fail with the same
+  #   error, so its alerts are cleared by the weekly update, not by its PRs.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
