@@ -18,8 +18,15 @@ shellcheck = "0.11.0"
 description = "uv sync (all groups), from uv.lock as committed"
 # --locked: without it, a uv.lock that the core has outgrown is resolved
 # again on the spot, with whatever PyPI has that day and no cooldown. This
-# fails instead; run `uv lock` and commit the result.
+# fails instead; run `mise run lock` and commit the result.
 run = "uv sync --all-groups --locked"
+
+[tasks.lock]
+description = "Bring uv.lock in line with the dependencies, leaving out releases younger than 7 days"
+# Locked versions stay where they still fit. uv records the cutoff in the
+# lock, and `install` would then fail for not passing the same one, so the
+# second `uv lock` drops it (as in weekly-lock-update.yml).
+run = ['uv lock --exclude-newer "7 days"', "uv lock"]
 
 [tasks.lint]
 description = "ruff check + ruff format --check"
