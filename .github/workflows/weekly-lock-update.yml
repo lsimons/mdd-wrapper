@@ -53,7 +53,9 @@ jobs:
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install: true
-          cache: true
+          # This job runs newly resolved packages, so it must not write to the
+          # cache that ci.yml and live-sync.yml restore.
+          cache: false
 
       - name: Update the lock
         id: lock
