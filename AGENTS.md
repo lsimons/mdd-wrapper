@@ -32,7 +32,7 @@ resolves `mdd` from a sibling checkout at `../mdd`, so a change spanning
 both layers is: edit `../mdd`, `mise run install`, run the gate here.
 
 `mise run install` fails when `uv.lock` no longer matches the dependencies
-of `../mdd`. Run `uv lock` and commit the result with your change.
+of `../mdd`. Run `mise run lock` and commit the result with your change.
 
 ## Staying in lockstep
 
@@ -56,6 +56,7 @@ Tasks (`mise tasks`):
 | Task | What it does |
 | --- | --- |
 | `install` | `uv sync --all-groups --locked` |
+| `lock` | `uv lock`, leaving out releases younger than 7 days |
 | `lint` | `ruff check` + `ruff format --check` |
 | `format` | `ruff format` + `ruff check --fix` |
 | `typecheck` | `basedpyright` strict |

@@ -6,9 +6,10 @@ updates:
   # repository, so the uv updater fails the whole job with
   # `path_dependencies_not_reachable`.
   #
-  # Two consequences, both covered by .github/workflows/weekly-lock-update.yml:
-  # - a merged bump PR rewrites the pyproject constraint and leaves uv.lock
-  #   behind. Follow it with `uv lock`, or let the weekly update catch up.
+  # Two consequences:
+  # - a bump PR rewrites the pyproject constraint and leaves uv.lock behind,
+  #   so its CI fails at the install. Run `mise run lock` on its branch and
+  #   push the result before merging.
   # - Dependabot's security updates for packages in uv.lock fail with the same
   #   error, so its alerts are cleared by the weekly update, not by its PRs.
   - package-ecosystem: "pip"
