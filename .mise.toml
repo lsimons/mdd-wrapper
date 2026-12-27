@@ -15,8 +15,11 @@ actionlint = "1.7.12"
 shellcheck = "0.11.0"
 
 [tasks.install]
-description = "uv sync (all groups)"
-run = "uv sync --all-groups"
+description = "uv sync (all groups), from uv.lock as committed"
+# --locked: without it, a uv.lock that the core has outgrown is resolved
+# again on the spot, with whatever PyPI has that day and no cooldown. This
+# fails instead; run `uv lock` and commit the result.
+run = "uv sync --all-groups --locked"
 
 [tasks.lint]
 description = "ruff check + ruff format --check"
