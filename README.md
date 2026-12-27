@@ -137,7 +137,7 @@ mise run ci-watch  # after pushing: watch the GitHub Actions run
 `pyproject.toml` expects mdd checked out alongside this repo, at `../mdd`
 — CI clones it there too. The committed `uv.lock` pins the third-party
 closure against that checkout; refresh it with `uv lock` after changing a
-dependency.
+dependency. A weekly workflow opens a pull request that updates the rest.
 
 ## Contributing
 
